@@ -200,6 +200,64 @@ describe("DriftMarker", () => {
     expect(marker.getLatLng()).toEqual(new L.LatLng(-10, -10));
   });
 
+  it("still reaches the target when the map zooms mid-slide", () => {
+    const marker = new DriftMarker([0, 0]).addTo(map);
+    marker.slideTo([10, 10], { duration: 1000 });
+    vi.advanceTimersByTime(400);
+
+    map.setZoom(8, { animate: false });
+    finishSlide();
+
+    expect(marker.getLatLng()).toEqual(new L.LatLng(10, 10));
+  });
+
+  it("holds the slide while the map animates a zoom", () => {
+    const marker = new DriftMarker([0, 0]).addTo(map);
+    marker.slideTo([10, 10], { duration: 1000 });
+    vi.advanceTimersByTime(400);
+
+    // What Leaflet does at the start of a zoom animation: the target zoom is set at once.
+    const internals = map as unknown as { _animatingZoom: boolean; _zoom: number };
+    const before = marker.getLatLng();
+    internals._animatingZoom = true;
+    internals._zoom = 8;
+
+    vi.advanceTimersByTime(300);
+    expect(marker.getLatLng()).toEqual(before);
+
+    // The animation ends: Leaflet fires `zoom`, and the slide picks up where it stopped.
+    internals._animatingZoom = false;
+    map.fire("zoom");
+    finishSlide();
+
+    expect(marker.getLatLng()).toEqual(new L.LatLng(10, 10));
+  });
+
+  it("slides several markers at once", () => {
+    const first = new DriftMarker([0, 0]).addTo(map);
+    const second = new DriftMarker([1, 1]).addTo(map);
+
+    first.slideTo([10, 10], { duration: 1000 });
+    second.slideTo([-10, -10], { duration: 1000 });
+    finishSlide();
+
+    expect(first.getLatLng()).toEqual(new L.LatLng(10, 10));
+    expect(second.getLatLng()).toEqual(new L.LatLng(-10, -10));
+  });
+
+  it("drives every sliding marker from one animation frame", () => {
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame");
+    const markers = [new DriftMarker([0, 0]), new DriftMarker([1, 1]), new DriftMarker([2, 2])];
+    for (const marker of markers) marker.addTo(map);
+
+    for (const marker of markers) marker.slideTo([10, 10], { duration: 1000 });
+    raf.mockClear();
+    vi.advanceTimersByTime(16);
+
+    expect(raf).toHaveBeenCalledTimes(1);
+    raf.mockRestore();
+  });
+
   it("unlocks the original map when the marker moves to another map mid-slide", () => {
     const otherContainer = document.createElement("div");
     document.body.appendChild(otherContainer);
