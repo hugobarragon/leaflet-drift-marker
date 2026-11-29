@@ -104,7 +104,8 @@
       li {
         color: var(--muted);
       }
-      #map {
+      #map,
+      #stress-map {
         height: 420px;
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -115,6 +116,18 @@
         gap: 12px 20px;
         align-items: center;
         padding: 12px 0;
+      }
+      .fps {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border: 1px solid #fff;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 1px rgb(0 0 0 / 25%);
       }
       button,
       select {
@@ -188,6 +201,33 @@
           </select>
         </label>
       </div>
+
+      <h2 id="many-markers">500 markers at once</h2>
+      <p>
+        Every dot is a <code>DriftMarker</code> sliding to a new position, then picking another. The
+        counter shows the page's frame rate while they move, so zoom or drag the map to see the cost
+        under load.
+      </p>
+
+      <div class="controls">
+        <button id="stress-toggle" type="button">Play</button>
+        <label>
+          Markers
+          <select id="stress-count">
+            <option value="100">100</option>
+            <option value="500">500</option>
+            <option value="500" selected>500</option>
+            <option value="2000">2,000</option>
+          </select>
+        </label>
+        <span id="stress-fps" class="fps">-- fps</span>
+      </div>
+
+      <div
+        id="stress-map"
+        role="application"
+        aria-label="Map with 500 markers sliding at once"
+      ></div>
 
       <h2 id="versions">Versions</h2>
       <div class="table-wrap">
@@ -362,6 +402,125 @@ marker.slideTo([20, 20], {
 
       window.demo = { map, marker };
       driveToNext();
+    </script>
+
+    <script type="module">
+      import { DivIcon, LeafletMap, TileLayer } from "leaflet";
+
+      // Uses this repo's build when docs are served from the repo root, the published package otherwise.
+      const DriftMarker = await import("../lib/index.js")
+        .then((module) => module.default)
+        .catch(() =>
+          import("https://unpkg.com/leaflet-drift-marker@next/lib/index.js").then(
+            (module) => module.default,
+          ),
+        );
+
+      const CENTER = [38.7107, -9.1366];
+      const SPREAD = [0.06, 0.09];
+
+      const stressMap = new LeafletMap("stress-map").setView(CENTER, 13);
+      new TileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(stressMap);
+
+      const icon = new DivIcon({ className: "dot", iconSize: [10, 10] });
+      const toggleButton = document.getElementById("stress-toggle");
+      const countSelect = document.getElementById("stress-count");
+      const fpsLabel = document.getElementById("stress-fps");
+
+      let markers = [];
+      let running = false;
+      let pausedByHand = false;
+      let built = false;
+      let fpsFrame = 0;
+      let fpsStart = 0;
+      let fpsFrames = 0;
+
+      function randomTarget() {
+        return [
+          CENTER[0] + (Math.random() - 0.5) * SPREAD[0],
+          CENTER[1] + (Math.random() - 0.5) * SPREAD[1],
+        ];
+      }
+
+      function slideNext(marker) {
+        if (!running) return;
+        marker.slideTo(randomTarget(), { duration: 2000 + Math.random() * 2000 });
+      }
+
+      function buildMarkers(count) {
+        for (const marker of markers) marker.remove();
+        markers = Array.from({ length: count }, () => {
+          const marker = new DriftMarker(randomTarget(), { icon }).addTo(stressMap);
+          marker.on("moveend", () => slideNext(marker));
+          return marker;
+        });
+      }
+
+      function countFrame(now) {
+        if (!running) return;
+        if (!fpsStart) fpsStart = now;
+        fpsFrames += 1;
+        if (now - fpsStart >= 500) {
+          fpsLabel.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsStart))} fps`;
+          fpsFrames = 0;
+          fpsStart = now;
+        }
+        fpsFrame = requestAnimationFrame(countFrame);
+      }
+
+      function setRunning(value) {
+        if (value === running) return;
+        running = value;
+        toggleButton.textContent = value ? "Pause" : "Play";
+        if (value) {
+          for (const marker of markers) slideNext(marker);
+          fpsFrame = requestAnimationFrame(countFrame);
+        } else {
+          for (const marker of markers) marker.slideCancel();
+          cancelAnimationFrame(fpsFrame);
+          fpsStart = 0;
+          fpsLabel.textContent = "-- fps";
+        }
+      }
+
+      toggleButton.addEventListener("click", () => {
+        pausedByHand = running;
+        setRunning(!running);
+      });
+
+      countSelect.addEventListener("change", () => {
+        const wasRunning = running;
+        setRunning(false);
+        buildMarkers(Number(countSelect.value));
+        if (wasRunning) setRunning(true);
+      });
+
+      // Build and start only once the map is on screen, so the page stays light at load.
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry.isIntersecting) {
+            setRunning(false);
+            return;
+          }
+          if (!built) {
+            built = true;
+            buildMarkers(Number(countSelect.value));
+          }
+          if (!pausedByHand) setRunning(true);
+        },
+        { threshold: 0.25 },
+      );
+      observer.observe(document.getElementById("stress-map"));
+
+      window.stressDemo = {
+        map: stressMap,
+        get markers() {
+          return markers;
+        },
+      };
     </script>
   </body>
 </html>
