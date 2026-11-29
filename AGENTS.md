@@ -45,7 +45,7 @@ Run `lint`, `typecheck`, `test` and `build` before calling a change done; CI run
 - Use Leaflet 2's API: classes (`new LatLng()`, `new LeafletMap()`), not the removed factories (`latLng()`, `map()`); native `requestAnimationFrame`; `pinchZoom`, not `touchZoom`.
 - Leaflet cannot load in Node without a DOM, so anything that touches Leaflet is tested under jsdom.
 - Bug fixes start with a failing test in `src/index.test.ts`.
-- Leaflet internals (`_map`) are accessed through the `MarkerInternals` cast in `src/index.ts`; keep that the only place.
+- Leaflet internals (`_map`, `_animatingZoom`) are accessed through the `MarkerInternals` and `MapInternals` casts in `src/index.ts`; keep those the only place.
 - Private slide state is prefixed `_slide` to avoid clashing with `Marker` internals.
 - `src/index.ts` must not touch `window` or other globals at import time; `package.json` declares `"sideEffects": false`.
 - After changing exports or the build, check the README's import-map page locally against `lib/index.js` with Leaflet 2 from unpkg and confirm the marker slides.

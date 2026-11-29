@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Projects a slide's start and end point once per slide, and again only when the map zooms, instead of on every frame.
+- All sliding markers share one `requestAnimationFrame` loop instead of one loop each.
+- Overrides `setLatLng` to cancel a slide, so no `move` listener runs on every frame.
+
+### Added
+
+- A 500-marker stress demo on the docs page, with a frame-rate counter and a marker count selector.
+
+### Fixed
+
+- A slide now holds still while the map animates a zoom, instead of throwing the marker off the map, and carries on when the zoom ends.
+
 ## 3.0.0-beta.1
 
 ### Fixed
